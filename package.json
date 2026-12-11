@@ -1,0 +1,29 @@
+{
+  "name": "chemspace-atlas",
+  "version": "1.0.0",
+  "description": "A web component that draws a two-dimensional map of points on a canvas, 200,000 of them at most: colour by a number or a category, filters, a lasso, marked sets, the nearest points to a query, and a summary of whatever is selected.",
+  "type": "module",
+  "main": "src/chemspace-atlas.js",
+  "exports": {
+    ".": "./src/chemspace-atlas.js",
+    "./core": "./src/core.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node scripts/check-test-count.mjs test --min 109",
+    "test:runner": "node --test",
+    "demo-data": "node scripts/make-demo.mjs"
+  },
+  "license": "MIT",
+  "author": "Muhammad Talaat",
+  "repository": "github:mohamedtalaat-gif/chemspace-atlas",
+  "keywords": [
+    "web-component",
+    "canvas",
+    "chemical-space",
+    "embedding",
+    "cheminformatics"
+  ]
+}

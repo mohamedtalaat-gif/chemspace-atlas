@@ -1,0 +1,2156 @@
+{
+ "about": "Documents that must be refused; each names the text its first problems must contain.",
+ "documents": [
+  {
+   "name": "null",
+   "value": null,
+   "expect": "must be an object"
+  },
+  {
+   "name": "a list",
+   "value": [],
+   "expect": "must be an object"
+  },
+  {
+   "name": "a string",
+   "value": "atlas",
+   "expect": "must be an object"
+  },
+  {
+   "name": "a number",
+   "value": 3,
+   "expect": "must be an object"
+  },
+  {
+   "name": "unknown top field",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "colour": "red"
+   },
+   "expect": "unknown field \"colour\""
+  },
+  {
+   "name": "ids missing",
+   "value": {
+    "x": [
+     0
+    ],
+    "y": [
+     0
+    ]
+   },
+   "expect": "\"ids\" must be a list with at least one point"
+  },
+  {
+   "name": "ids empty",
+   "value": {
+    "ids": [],
+    "x": [],
+    "y": []
+   },
+   "expect": "\"ids\" must be a list with at least one point"
+  },
+  {
+   "name": "ids an object",
+   "value": {
+    "ids": {},
+    "x": [],
+    "y": []
+   },
+   "expect": "\"ids\" must be a list"
+  },
+  {
+   "name": "an id that is a number",
+   "value": {
+    "ids": [
+     5,
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "ids[0] id must be text"
+  },
+  {
+   "name": "an empty id",
+   "value": {
+    "ids": [
+     "",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "ids[0] id cannot be empty"
+  },
+  {
+   "name": "an id with spaces at its ends",
+   "value": {
+    "ids": [
+     "a ",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "spaces at its ends"
+  },
+  {
+   "name": "an id with a control character",
+   "value": {
+    "ids": [
+     "a\nb",
+     "c"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "control character"
+  },
+  {
+   "name": "an id of 201 characters",
+   "value": {
+    "ids": [
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "longer than 200"
+  },
+  {
+   "name": "a repeated id",
+   "value": {
+    "ids": [
+     "a",
+     "a"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "is used twice"
+  },
+  {
+   "name": "x missing",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "\"x\" must be a list of numbers"
+  },
+  {
+   "name": "x too short",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "\"x\" has 1 entries and \"ids\" has 2"
+  },
+  {
+   "name": "x too long",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1,
+     2
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "\"x\" has 3 entries and \"ids\" has 2"
+  },
+  {
+   "name": "an x given as text",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     "1"
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "the coordinate must be a finite number"
+  },
+  {
+   "name": "an x that is null",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     null,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "the coordinate must be a finite number"
+  },
+  {
+   "name": "an x that is true",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     true,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "the coordinate must be a finite number"
+  },
+  {
+   "name": "an x of ten billion",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     10000000000,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "expect": "is larger than 1000000000 in size"
+  },
+  {
+   "name": "y missing",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ]
+   },
+   "expect": "\"y\" must be a list of numbers"
+  },
+  {
+   "name": "y a string",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": "01"
+   },
+   "expect": "\"y\" must be a list of numbers"
+  },
+  {
+   "name": "a y that is a list",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     [
+      1
+     ]
+    ]
+   },
+   "expect": "the coordinate must be a finite number"
+  },
+  {
+   "name": "title a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "title": 5
+   },
+   "expect": "title must be text"
+  },
+  {
+   "name": "title empty",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "title": ""
+   },
+   "expect": "title cannot be empty"
+  },
+  {
+   "name": "axes not a list",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "axes": "xy"
+   },
+   "expect": "list of two texts"
+  },
+  {
+   "name": "axes of three",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "axes": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   "expect": "list of two texts"
+  },
+  {
+   "name": "axes[0] a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "axes": [
+     1,
+     "y"
+    ]
+   },
+   "expect": "axes[0] must be text"
+  },
+  {
+   "name": "columns a list",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": []
+   },
+   "expect": "\"columns\" must be an object"
+  },
+  {
+   "name": "a column name that starts with a digit",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "1v": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "a name starts with a letter"
+  },
+  {
+   "name": "a column name with a space",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "my col": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "a name starts with a letter"
+  },
+  {
+   "name": "a column named constructor",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "constructor": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "not a reserved word"
+  },
+  {
+   "name": "a column name of 61 characters",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "a name starts with a letter"
+  },
+  {
+   "name": "a column that is a string",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": "values"
+    }
+   },
+   "expect": "not an object"
+  },
+  {
+   "name": "an unknown field of a column",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ],
+      "scale": "log"
+     }
+    }
+   },
+   "expect": "unknown field \"scale\""
+  },
+  {
+   "name": "a column without a type",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "\"type\" must be \"number\" or \"category\""
+  },
+  {
+   "name": "a column of unknown type",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "text",
+      "values": [
+       "a",
+       "b"
+      ]
+     }
+    }
+   },
+   "expect": "\"type\" must be \"number\" or \"category\""
+  },
+  {
+   "name": "a column without values",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number"
+     }
+    }
+   },
+   "expect": "\"values\" must be a list"
+  },
+  {
+   "name": "a column with too few values",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1
+      ]
+     }
+    }
+   },
+   "expect": "\"values\" has 1 entries and \"ids\" has 2"
+  },
+  {
+   "name": "a number given as text",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       "2"
+      ]
+     }
+    }
+   },
+   "expect": "the value must be a finite number"
+  },
+  {
+   "name": "a number that is true",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       true
+      ]
+     }
+    }
+   },
+   "expect": "the value must be a finite number"
+  },
+  {
+   "name": "a number of ten billion",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       10000000000
+      ]
+     }
+    }
+   },
+   "expect": "is larger than 1000000000 in size"
+  },
+  {
+   "name": "a number column with categories",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ],
+      "categories": [
+       "a"
+      ]
+     }
+    }
+   },
+   "expect": "\"categories\" belongs to a category column"
+  },
+  {
+   "name": "a column label that is a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ],
+      "label": 7
+     }
+    }
+   },
+   "expect": "label must be text"
+  },
+  {
+   "name": "a column unit with a control character",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ],
+      "unit": "a\tb"
+     }
+    }
+   },
+   "expect": "control character"
+  },
+  {
+   "name": "a category given as a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       1
+      ]
+     }
+    }
+   },
+   "expect": "the value must be text"
+  },
+  {
+   "name": "an empty category",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       ""
+      ]
+     }
+    }
+   },
+   "expect": "the value cannot be empty"
+  },
+  {
+   "name": "a category that is not listed",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       "b"
+      ],
+      "categories": [
+       "a"
+      ]
+     }
+    }
+   },
+   "expect": "is not in \"categories\""
+  },
+  {
+   "name": "an empty list of categories",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       "b"
+      ],
+      "categories": []
+     }
+    }
+   },
+   "expect": "non-empty list"
+  },
+  {
+   "name": "categories listed twice",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       "b"
+      ],
+      "categories": [
+       "a",
+       "b",
+       "a"
+      ]
+     }
+    }
+   },
+   "expect": "is listed twice"
+  },
+  {
+   "name": "a category name that is a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "a",
+       "b"
+      ],
+      "categories": [
+       1,
+       "a",
+       "b"
+      ]
+     }
+    }
+   },
+   "expect": "categories[0] must be text"
+  },
+  {
+   "name": "51 categories listed",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "c0",
+       "c1"
+      ],
+      "categories": [
+       "c0",
+       "c1",
+       "c2",
+       "c3",
+       "c4",
+       "c5",
+       "c6",
+       "c7",
+       "c8",
+       "c9",
+       "c10",
+       "c11",
+       "c12",
+       "c13",
+       "c14",
+       "c15",
+       "c16",
+       "c17",
+       "c18",
+       "c19",
+       "c20",
+       "c21",
+       "c22",
+       "c23",
+       "c24",
+       "c25",
+       "c26",
+       "c27",
+       "c28",
+       "c29",
+       "c30",
+       "c31",
+       "c32",
+       "c33",
+       "c34",
+       "c35",
+       "c36",
+       "c37",
+       "c38",
+       "c39",
+       "c40",
+       "c41",
+       "c42",
+       "c43",
+       "c44",
+       "c45",
+       "c46",
+       "c47",
+       "c48",
+       "c49",
+       "c50"
+      ]
+     }
+    }
+   },
+   "expect": "more than 50 categories"
+  },
+  {
+   "name": "more than 50 categories in use",
+   "value": {
+    "ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4",
+     "p5",
+     "p6",
+     "p7",
+     "p8",
+     "p9",
+     "p10",
+     "p11",
+     "p12",
+     "p13",
+     "p14",
+     "p15",
+     "p16",
+     "p17",
+     "p18",
+     "p19",
+     "p20",
+     "p21",
+     "p22",
+     "p23",
+     "p24",
+     "p25",
+     "p26",
+     "p27",
+     "p28",
+     "p29",
+     "p30",
+     "p31",
+     "p32",
+     "p33",
+     "p34",
+     "p35",
+     "p36",
+     "p37",
+     "p38",
+     "p39",
+     "p40",
+     "p41",
+     "p42",
+     "p43",
+     "p44",
+     "p45",
+     "p46",
+     "p47",
+     "p48",
+     "p49",
+     "p50"
+    ],
+    "x": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     41,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48,
+     49,
+     50
+    ],
+    "y": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "columns": {
+     "v": {
+      "type": "category",
+      "values": [
+       "c0",
+       "c1",
+       "c2",
+       "c3",
+       "c4",
+       "c5",
+       "c6",
+       "c7",
+       "c8",
+       "c9",
+       "c10",
+       "c11",
+       "c12",
+       "c13",
+       "c14",
+       "c15",
+       "c16",
+       "c17",
+       "c18",
+       "c19",
+       "c20",
+       "c21",
+       "c22",
+       "c23",
+       "c24",
+       "c25",
+       "c26",
+       "c27",
+       "c28",
+       "c29",
+       "c30",
+       "c31",
+       "c32",
+       "c33",
+       "c34",
+       "c35",
+       "c36",
+       "c37",
+       "c38",
+       "c39",
+       "c40",
+       "c41",
+       "c42",
+       "c43",
+       "c44",
+       "c45",
+       "c46",
+       "c47",
+       "c48",
+       "c49",
+       "c50"
+      ]
+     }
+    }
+   },
+   "expect": "51 different values is more than 50"
+  },
+  {
+   "name": "51 columns",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "c0": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c1": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c2": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c3": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c4": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c5": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c6": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c7": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c8": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c9": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c10": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c11": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c12": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c13": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c14": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c15": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c16": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c17": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c18": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c19": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c20": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c21": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c22": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c23": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c24": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c25": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c26": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c27": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c28": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c29": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c30": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c31": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c32": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c33": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c34": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c35": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c36": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c37": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c38": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c39": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c40": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c41": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c42": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c43": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c44": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c45": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c46": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c47": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c48": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c49": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     },
+     "c50": {
+      "type": "number",
+      "values": [
+       1,
+       2
+      ]
+     }
+    }
+   },
+   "expect": "more than 50 columns"
+  },
+  {
+   "name": "marks a list",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": []
+   },
+   "expect": "\"marks\" must be an object"
+  },
+  {
+   "name": "a mark name with a dash first",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "-m": {
+      "ids": []
+     }
+    }
+   },
+   "expect": "a name starts with a letter"
+  },
+  {
+   "name": "a mark that is a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": 3
+    }
+   },
+   "expect": "not an object"
+  },
+  {
+   "name": "an unknown field of a mark",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       "a"
+      ],
+      "colour": "red"
+     }
+    }
+   },
+   "expect": "unknown field \"colour\""
+  },
+  {
+   "name": "a mark without ids",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "label": "x"
+     }
+    }
+   },
+   "expect": "\"ids\" must be a list"
+  },
+  {
+   "name": "a mark on an id that is not on the map",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       "z"
+      ]
+     }
+    }
+   },
+   "expect": "is not a point of the map"
+  },
+  {
+   "name": "a mark that names an id twice",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       "a",
+       "a"
+      ]
+     }
+    }
+   },
+   "expect": "is given twice"
+  },
+  {
+   "name": "a mark id that is a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       1
+      ]
+     }
+    }
+   },
+   "expect": "must be text"
+  },
+  {
+   "name": "a mark with more ids than points",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       "a",
+       "b",
+       "c"
+      ]
+     }
+    }
+   },
+   "expect": "3 ids for 2 points"
+  },
+  {
+   "name": "a mark label that is a number",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m": {
+      "ids": [
+       "a"
+      ],
+      "label": 4
+     }
+    }
+   },
+   "expect": "label must be text"
+  },
+  {
+   "name": "nine marks",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "m0": {
+      "ids": []
+     },
+     "m1": {
+      "ids": []
+     },
+     "m2": {
+      "ids": []
+     },
+     "m3": {
+      "ids": []
+     },
+     "m4": {
+      "ids": []
+     },
+     "m5": {
+      "ids": []
+     },
+     "m6": {
+      "ids": []
+     },
+     "m7": {
+      "ids": []
+     },
+     "m8": {
+      "ids": []
+     }
+    }
+   },
+   "expect": "more than 8 marks"
+  },
+  {
+   "name": "a mark named toString",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "marks": {
+     "toString": {
+      "ids": []
+     }
+    }
+   },
+   "expect": "not a reserved word"
+  },
+  {
+   "name": "a column that is null",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": null
+    }
+   },
+   "expect": "not an object"
+  },
+  {
+   "name": "a column of values given as an object",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "columns": {
+     "v": {
+      "type": "number",
+      "values": {
+       "0": 1,
+       "1": 2
+      }
+     }
+    }
+   },
+   "expect": "\"values\" must be a list"
+  },
+  {
+   "name": "axes with an empty text",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "axes": [
+     "",
+     "y"
+    ]
+   },
+   "expect": "axes[0] cannot be empty"
+  },
+  {
+   "name": "a title with a control character",
+   "value": {
+    "ids": [
+     "a",
+     "b"
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ],
+    "title": "a\u0000b"
+   },
+   "expect": "control character"
+  }
+ ]
+}
