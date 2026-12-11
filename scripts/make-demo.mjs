@@ -8,6 +8,12 @@
  *   over the map, with a cluster offset and noise, a "class" cut from it, a skewed non-negative "penalty", a log-normal "size",
  *   and some values missing. Two marked sets are drawn at random: points assayed, and points proposed (from the high class).
  *
+ *   The original space of the map is six numbers for each point, made after everything above from a second generator, so that
+ *   the columns and positions do not depend on it: the two map coordinates, a hidden coordinate that belongs to the series
+ *   (the background points get one of their own at random) and three numbers of noise, more of it for some series than for
+ *   others. The map therefore keeps the neighbours of some points well, of others badly, and of the background points hardly
+ *   at all, which is what the check on the page is for.
+ *
  *   node scripts/make-demo.mjs        writes demo/atlas.json
  */
 import { writeFileSync } from 'node:fs';
@@ -18,6 +24,7 @@ export const SETTINGS = Object.freeze({
   points: 20000, clusters: 12, scatterShare: 0.04, extent: 16, minCentreDistance: 6,
   scoreNoise: 0.45, scoreCuts: { high: 1.2, moderate: -0.4 }, missing: { score: 0.04, size: 0.08 },
   measured: 150, proposed: 30, decimals: 3,
+  reference: { hidden: 3, hiddenNoise: 0.05, noise: 0.08, noiseSpread: [0.4, 2], noiseNumbers: 3, decimals: 2 },
 });
 
 function rng(seed) {
@@ -34,6 +41,9 @@ export function generate(S = SETTINGS, seed = SEED) {
   const r = rng(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
   const round = (v) => Number(v.toFixed(S.decimals));
+  const rf = rng((seed ^ 0x5eed5eed) >>> 0); // the original space has a generator of its own
+  const gaussF = () => Math.sqrt(-2 * Math.log(1 - rf())) * Math.cos(2 * Math.PI * rf());
+  const roundF = (v) => Number(v.toFixed(S.reference.decimals));
 
   // cluster centres, kept apart
   const centres = [];
@@ -44,9 +54,13 @@ export function generate(S = SETTINGS, seed = SEED) {
   const clusters = centres.map((c, k) => ({
     cx: c[0], cy: c[1], s1: 0.7 + r() * 1.4, s2: 0.4 + r() * 0.9, angle: r() * Math.PI, weight: 0.5 + r(), offset: (r() - 0.5) * 2.4, name: `S${String(k + 1).padStart(2, '0')}`,
   }));
+  for (const c of clusters) {
+    c.hidden = (rf() * 2 - 1) * S.reference.hidden;
+    c.noiseScale = S.reference.noiseSpread[0] + rf() * (S.reference.noiseSpread[1] - S.reference.noiseSpread[0]); // some series are described more cleanly than others
+  }
   const totalWeight = clusters.reduce((s, c) => s + c.weight, 0);
 
-  const ids = [], x = [], y = [], score = [], size = [], penalty = [], series = [];
+  const ids = [], x = [], y = [], score = [], size = [], penalty = [], series = [], features = [];
   const nScatter = Math.round(S.points * S.scatterShare), nBlob = S.points - nScatter;
   const pick = () => { let u = r() * totalWeight; for (const c of clusters) { u -= c.weight; if (u <= 0) return c; } return clusters[clusters.length - 1]; };
   const points = [];
@@ -58,7 +72,7 @@ export function generate(S = SETTINGS, seed = SEED) {
     const px = (r() * 2 - 1) * (S.extent + 3), py = (r() * 2 - 1) * (S.extent + 3);
     let best = clusters[0], bd = Infinity;
     for (const c of clusters) { const d = Math.hypot(c.cx - px, c.cy - py); if (d < bd) { bd = d; best = c; } }
-    points.push({ x: px, y: py, c: best });
+    points.push({ x: px, y: py, c: best, scatter: true });
   }
   // a fixed shuffle, so that the order of the file does not follow the clusters
   for (let i = points.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [points[i], points[j]] = [points[j], points[i]]; }
@@ -71,6 +85,10 @@ export function generate(S = SETTINGS, seed = SEED) {
     size.push(r() < S.missing.size ? null : round(Math.exp(4 + 0.35 * gauss())));
     penalty.push(round(-Math.log(1 - r()) * 0.8 * (1 + Math.abs(Math.cos(p.x / 7)))));
     series.push(p.c.name);
+    const hidden = p.scatter ? (rf() * 2 - 1) * S.reference.hidden : p.c.hidden;
+    const row = [roundF(p.x), roundF(p.y), roundF(hidden + S.reference.hiddenNoise * gaussF())];
+    for (let q = 0; q < S.reference.noiseNumbers; q++) row.push(roundF(S.reference.noise * (p.scatter ? 1 : p.c.noiseScale) * gaussF()));
+    features.push(row);
   });
   const klass = score.map((s) => (s === null ? null : s >= S.scoreCuts.high ? 'high' : s >= S.scoreCuts.moderate ? 'moderate' : 'low'));
 
@@ -92,6 +110,7 @@ export function generate(S = SETTINGS, seed = SEED) {
       size: { type: 'number', label: 'size', unit: 'a.u.', values: size },
     },
     marks: { measured: { label: 'measured', ids: measured }, proposed: { label: 'proposed', ids: proposed } },
+    reference: { label: 'six synthetic numbers for each point', metric: 'euclidean', features },
   };
 }
 

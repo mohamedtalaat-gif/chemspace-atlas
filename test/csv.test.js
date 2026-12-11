@@ -110,3 +110,61 @@ test('a mark takes the rows whose cell is exactly the given text, not those that
   assert.deepEqual(d.marks.m.ids, ['a']);
   assert.deepEqual(d.marks.z.ids, []);
 });
+
+const REF_CSV = 'id,x,y,a,b,fp,bitstr\np1,0,0,1,2,0 3 7,10010001\np2,1,1,3,4,,00000000\np3,2,0,5.5,-6,7,00000001\n';
+const refSpec = (reference) => ({ id: 'id', x: 'x', y: 'y', reference });
+
+test('the original space is read from columns of numbers, as the numbers they are', () => {
+  const d = atlasFromCsv(REF_CSV, refSpec({ features: ['a', 'b'], metric: 'manhattan', scale: 'standardize', label: 'two numbers' }));
+  assert.deepEqual(d.reference, { label: 'two numbers', metric: 'manhattan', scale: 'standardize', features: [[1, 2], [3, 4], [5.5, -6]] });
+  const v = validateAtlas(d);
+  assert.equal(v.ok, true, v.errors.join('; '));
+  const raw = validateAtlas(atlasFromCsv(REF_CSV, refSpec({ features: ['a', 'b'], metric: 'manhattan' })));
+  assert.equal(buildAtlas(raw.doc).reference.dist(0, 2), 4.5 + 8, 'the first and third rows are 4.5 and 8 apart in the two numbers');
+  assert.notEqual(buildAtlas(v.doc).reference.dist(0, 2), 12.5, 'scaling changes it');
+});
+
+test('fingerprints are read from positions, with the width given, or from a text of 0 and 1, with the width taken from it', () => {
+  const p = atlasFromCsv(REF_CSV, refSpec({ bits: 'fp', width: 8 }));
+  assert.deepEqual(p.reference, { metric: 'tanimoto', width: 8, bits: [[0, 3, 7], [], [7]] });
+  assert.equal(validateAtlas(p).ok, true);
+  const s = atlasFromCsv(REF_CSV, refSpec({ bits: 'bitstr', form: 'string' }));
+  assert.deepEqual(s.reference, { metric: 'tanimoto', width: 8, bits: [[0, 3, 7], [], [7]] });
+  assert.deepEqual(atlasFromCsv(REF_CSV, refSpec({ bits: 'bitstr', form: 'string', width: 8 })).reference.width, 8);
+  const a = buildAtlas(validateAtlas(p).doc).reference, b = buildAtlas(validateAtlas(s).doc).reference;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) assert.equal(a.dist(i, j), b.dist(i, j));
+  assert.equal(a.dist(0, 2), 1 - 1 / 3, 'bits {0,3,7} and {7} share one of three');
+});
+
+test('a description of the original space that cannot be followed is refused, with the place', () => {
+  const t = (reference, re) => assert.throws(() => atlasFromCsv(REF_CSV, refSpec(reference)), re, JSON.stringify(reference));
+  t(5, /must be an object/);
+  t({ metric: 'euclidean' }, /not both and not neither/);
+  t({ features: ['a'], bits: 'fp', width: 8 }, /not both and not neither/);
+  t({ features: [], metric: 'euclidean' }, /non-empty list/);
+  t({ features: 'a', metric: 'euclidean' }, /non-empty list/);
+  t({ features: ['zz'], metric: 'euclidean' }, /no column "zz"/);
+  t({ features: ['a'], metric: 'euclidean', form: 'string' }, /belong to "bits"/);
+  t({ features: ['a'], metric: 'euclidean', colour: 1 }, /unknown field "colour"/);
+  t({ bits: 'fp' }, /need a "width"/);
+  t({ bits: 'fp', width: 8, form: 'hex' }, /"positions" or "string"/);
+  t({ bits: 'fp', width: 8, scale: 'none' }, /"scale" belongs to "features"/);
+  t({ bits: 'nope', width: 8 }, /no column "nope"/);
+  t({ bits: 'bitstr', form: 'string', width: 9 }, /"width" is 9 and the fingerprints have 8 characters/);
+  assert.throws(() => atlasFromCsv('id,x,y,a\np1,0,0,1\np2,1,1,\n', refSpec({ features: ['a'], metric: 'euclidean' })), /CSV line 3: "a" is empty \(every point needs every number/);
+  assert.throws(() => atlasFromCsv('id,x,y,a\np1,0,0,1\np2,1,1,x\n', refSpec({ features: ['a'], metric: 'euclidean' })), /CSV line 3: a "x" is not a number/);
+  assert.throws(() => atlasFromCsv('id,x,y,fp\np1,0,0,1 b\n', refSpec({ bits: 'fp', width: 8 })), /CSV line 2: "b" is not a bit position/);
+  assert.throws(() => atlasFromCsv('id,x,y,fp\np1,0,0,1.5\n', refSpec({ bits: 'fp', width: 8 })), /"1.5" is not a bit position/);
+  assert.throws(() => atlasFromCsv('id,x,y,fp\np1,0,0,-1\n', refSpec({ bits: 'fp', width: 8 })), /"-1" is not a bit position/);
+  assert.throws(() => atlasFromCsv('id,x,y,s\np1,0,0,0101\np2,1,1,010\n', refSpec({ bits: 's', form: 'string' })), /CSV line 3: the fingerprint has 3 characters and the first has 4/);
+  assert.throws(() => atlasFromCsv('id,x,y,s\np1,0,0,01a1\n', refSpec({ bits: 's', form: 'string' })), /holds only 0 and 1/);
+  assert.throws(() => atlasFromCsv('id,x,y,s\np1,0,0,\n', refSpec({ bits: 's', form: 'string' })), /cannot be empty/);
+});
+
+test('what the adapter leaves for the validator is still refused there: positions out of order, a width too small, a metric that does not fit', () => {
+  const out = (csv, reference) => validateAtlas(atlasFromCsv(csv, refSpec(reference)));
+  assert.match(out('id,x,y,fp\np1,0,0,3 1\n', { bits: 'fp', width: 8 }).errors.join('|'), /ascending order/);
+  assert.match(out('id,x,y,fp\np1,0,0,9\n', { bits: 'fp', width: 8 }).errors.join('|'), /outside 0 to 7/);
+  assert.match(out('id,x,y,a\np1,0,0,1\n', { features: ['a'], metric: 'tanimoto' }).errors.join('|'), /Tanimoto belongs to "bits"/);
+  assert.match(out('id,x,y,a\np1,0,0,1\n', { features: ['a'] }).errors.join('|'), /"metric" must be one of/);
+});

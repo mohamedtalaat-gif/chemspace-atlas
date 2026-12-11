@@ -368,6 +368,6 @@ test('number formatting and the sentence that describes the map', () => {
 });
 
 test('the limits are the ones the README states', () => {
-  assert.deepEqual({ ...LIMITS }, { points: 200000, columns: 50, categories: 50, marks: 8, cells: 5e6, chars: 200, maxAbs: 1e9, problems: 100, csvChars: 50e6 });
+  assert.deepEqual({ ...LIMITS }, { points: 200000, columns: 50, categories: 50, marks: 8, cells: 5e6, chars: 200, maxAbs: 1e9, problems: 100, csvChars: 50e6, features: 1000, referenceCells: 5e6, bitWidth: 65536, bits: 1e7 });
   assert.ok(Object.isFrozen(LIMITS));
 });

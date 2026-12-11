@@ -14,7 +14,7 @@ const base = () => ({
 
 // Pinned on 11 December 2026. The rules hash changes when a definition or a limit changes; change it here in the same commit,
 // on purpose. The input hash of the demo changes when the demo data or the way a document is cleaned changes.
-const PIN = { rules: '8509fcc22a99d8bcd01f6847e2004eda4d24ddd41d502d17450d37661b495d57', demo: '617b87aa16c31b942fd54f7af9bf68911e38a754c4737ddb2c1c7b915b631d94' };
+const PIN = { rules: '3fa6464d8e164687b70877a943d99cc1eb062e622ebc11acbbfecb6d05d275a8', demo: 'b357aa564e5498b649c93234e9c020df18e8ff60fe85b4636753e8c9434cdad8' };
 
 test('the hash function agrees with node:crypto on texts of every length near a block boundary, and with the published vectors', () => {
   const ref = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -96,7 +96,7 @@ test('pinned: the hash of the rules, and the hash of the demo document', () => {
   const p = provenance(demo);
   assert.equal(p.rulesSha256, PIN.rules, 'the rules changed; if that was meant, change the pin in this commit');
   assert.equal(p.inputSha256, PIN.demo, 'the demo document changed; if that was meant, change the pin in this commit');
-  assert.deepEqual(p.counts, { points: 20000, columns: 5, marks: 2, marked: 180 });
+  assert.deepEqual(p.counts, { points: 20000, columns: 5, marks: 2, marked: 180, reference: { kind: 'features', metric: 'euclidean', size: 6 } });
 });
 
 test('the rules text states every number the code uses', () => {
@@ -107,6 +107,13 @@ test('the rules text states every number the code uses', () => {
   assert.match(r.filter, /min <= value <= max/);
   assert.match(r.quantile, /linear interpolation/);
   assert.match(r.nearest, /ties by position in the file/);
+  assert.match(r.reference, /Euclidean, Manhattan or cosine/);
+  assert.match(r.reference, /mean 0 and standard deviation 1 over all points/);
+  assert.match(r.reference, /1 minus the Tanimoto similarity/);
+  assert.match(r.check, /ordered by distance and then by position in the file/);
+  assert.match(r.check, /Venna and Kaski/);
+  assert.match(r.check, /Spearman/);
+  assert.match(r.check, /seeded generator and said to be a sample/);
 });
 
 test('a valid document keeps its record after it was checked', () => {

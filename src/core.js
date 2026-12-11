@@ -8,11 +8,15 @@
  */
 
 import { sha256 } from './sha256.js';
+import { buildReference } from './reference.js';
 
-export const VERSION = '1.0.0'; // the same as package.json; a test keeps the two equal
+export const VERSION = '1.1.0'; // the same as package.json; a test keeps the two equal
 
 // What a file may hold. Larger files are refused, not cut.
-export const LIMITS = Object.freeze({ points: 200000, columns: 50, categories: 50, marks: 8, cells: 5e6, chars: 200, maxAbs: 1e9, problems: 100, csvChars: 50e6 });
+export const LIMITS = Object.freeze({
+  points: 200000, columns: 50, categories: 50, marks: 8, cells: 5e6, chars: 200, maxAbs: 1e9, problems: 100, csvChars: 50e6,
+  features: 1000, referenceCells: 5e6, bitWidth: 65536, bits: 1e7,
+});
 export const BINS = 64; // colour steps of a numeric column
 export const NEIGHBOURS = 10; // how many nearest points the page lists for a query
 export const SLOTS = 8; // categories that get a colour of their own; the rest share one
@@ -37,9 +41,11 @@ function textProblem(v, what, { allowEdges = false } = {}) {
 }
 const numberProblem = (v, what) => (!finite(v) ? `${what} must be a finite number, not ${SHOWN(v)}` : Math.abs(v) > LIMITS.maxAbs ? `${what} is larger than ${LIMITS.maxAbs} in size` : '');
 
-const DOC_KEYS = ['title', 'axes', 'ids', 'x', 'y', 'columns', 'marks'];
+const DOC_KEYS = ['title', 'axes', 'ids', 'x', 'y', 'columns', 'marks', 'reference'];
 const COL_KEYS = ['type', 'label', 'unit', 'values', 'categories'];
 const MARK_KEYS = ['label', 'ids'];
+const REF_KEYS = ['label', 'metric', 'scale', 'features', 'bits', 'width'];
+export const DENSE_METRICS = Object.freeze(['euclidean', 'manhattan', 'cosine']);
 
 /**
  * Check a document and return { ok, errors, warnings, doc }. `doc` is a clean copy (only the known fields, every optional
@@ -48,10 +54,16 @@ const MARK_KEYS = ['label', 'ids'];
  *
  *   { title?, axes?: [text, text], ids: [text], x: [number], y: [number],
  *     columns?: { name: { type: 'number' | 'category', label?, unit?, values: [number | text | null], categories?: [text] } },
- *     marks?:   { name: { label?, ids: [text] } } }
+ *     marks?:   { name: { label?, ids: [text] } },
+ *     reference?: { label?, metric: 'euclidean' | 'manhattan' | 'cosine', scale?: 'none' | 'standardize', features: [[number]] }
+ *               | { label?, metric: 'tanimoto', bits: [[whole number]], width: whole number } }
  *
  * The lists ids, x, y and every column's values have the same length, one entry for each point. A point without a value in a
  * column has null there. `categories` fixes the order of the legend; without it the categories are sorted by name.
+ *
+ * `reference` is the original space the map was made from, in the same order as ids: a row of numbers for each point, or
+ * the positions (ascending, from 0) of the bits that are on in a fingerprint of `width` bits. With it the page can measure
+ * how well the map keeps the neighbours of each point (see fidelity.js). Every point needs every number; nothing is filled in.
  */
 export function validateAtlas(doc) {
   const errors = [];
@@ -75,7 +87,7 @@ export function validateAtlas(doc) {
 
   if (!isObj(doc)) { add('the document must be an object'); return done(null); }
   for (const k of Object.keys(doc)) if (!DOC_KEYS.includes(k)) add(`unknown field "${k}"`);
-  const out = { title: null, axes: ['x', 'y'], ids: [], x: [], y: [], columns: Object.create(null), marks: Object.create(null) };
+  const out = { title: null, axes: ['x', 'y'], ids: [], x: [], y: [], columns: Object.create(null), marks: Object.create(null), reference: null };
 
   if (!missing(doc.title)) { const p = textProblem(doc.title, 'title', { allowEdges: true }); if (p) add(p); else out.title = doc.title; }
   if (!missing(doc.axes)) {
@@ -201,7 +213,93 @@ export function validateAtlas(doc) {
       }
     }
   }
+
+  if (!missing(doc.reference)) {
+    const ref = checkReference(doc.reference, n, add, each, warnings);
+    if (ref) out.reference = ref;
+  }
   return done(out);
+}
+
+/** The "reference" of a document: the original space. Returns a clean copy, or null after reporting what is wrong through `add`. */
+function checkReference(r, n, add, each, warnings) {
+  if (!isObj(r)) { add('"reference" must be an object'); return null; }
+  for (const k of Object.keys(r)) if (!REF_KEYS.includes(k)) add(`reference: unknown field "${k}"`);
+  const o = { label: null, metric: null, scale: null, features: null, bits: null, width: null };
+  let ok = true;
+  if (!missing(r.label)) { const p = textProblem(r.label, 'reference: label', { allowEdges: true }); if (p) { add(p); ok = false; } else o.label = r.label; }
+  const hasF = !missing(r.features), hasB = !missing(r.bits);
+  if (hasF === hasB) { add('reference: give either "features" (a row of numbers for each point) or "bits" (the positions of the bits that are on), not both and not neither'); return null; }
+
+  if (hasF) {
+    if (r.metric !== 'euclidean' && r.metric !== 'manhattan' && r.metric !== 'cosine') {
+      add(`reference: for "features" the "metric" must be one of ${DENSE_METRICS.map((m) => `"${m}"`).join(', ')}, not ${SHOWN(r.metric)}${r.metric === 'tanimoto' ? ' (Tanimoto belongs to "bits")' : ''}`);
+      ok = false;
+    } else o.metric = r.metric;
+    if (!missing(r.width)) { add('reference: "width" belongs to "bits"'); ok = false; }
+    const scale = missing(r.scale) ? 'none' : r.scale;
+    if (scale !== 'none' && scale !== 'standardize') { add(`reference: "scale" must be "none" or "standardize", not ${SHOWN(r.scale)}`); ok = false; }
+    else if (o.metric === 'cosine' && scale !== 'none') { add('reference: the cosine distance is taken on the rows as given, so "scale" must be "none"'); ok = false; }
+    else o.scale = scale;
+    if (!Array.isArray(r.features)) { add('reference: "features" must be a list with one row of numbers for each point'); return null; }
+    if (r.features.length !== n) { add(`reference: "features" has ${r.features.length} rows and "ids" has ${n}; one row for each point is needed`); return null; }
+    const first = r.features[0];
+    if (!Array.isArray(first) || first.length === 0) { add('reference.features[0] must be a non-empty list of numbers'); return null; }
+    const d = first.length;
+    if (d > LIMITS.features) { add(`reference: more than ${LIMITS.features} numbers for each point (${d})`); return null; }
+    if (d * n > LIMITS.referenceCells) { add(`reference: ${n} points of ${d} numbers are more than ${LIMITS.referenceCells} values in all`); return null; }
+    const cosine = o.metric === 'cosine';
+    const rowsOk = each(r.features, 'reference.features', (row) => {
+      if (!Array.isArray(row)) return `must be a list of numbers, not ${SHOWN(row)}`;
+      if (row.length !== d) return `has ${row.length} numbers and the first row has ${d}`;
+      let s = 0;
+      for (let j = 0; j < d; j++) {
+        const v = row[j];
+        const p = numberProblem(v, `number ${j}`);
+        if (p) return `${p} (every point needs every number)`;
+        s += v * v;
+      }
+      if (cosine && !(s > 0)) return 'is all zeros (or too small to tell from zero), and the cosine distance is not defined for it';
+      return '';
+    });
+    if (!ok || !rowsOk) return null;
+    const same = new Array(d).fill(true);
+    for (let i = 1; i < n; i++) { const row = r.features[i]; for (let j = 0; j < d; j++) if (row[j] !== first[j]) same[j] = false; }
+    const constant = same.filter(Boolean).length;
+    if (constant === d) warnings.push('reference: every point has the same numbers, so every distance is zero');
+    else if (constant) warnings.push(`reference: ${constant} of the ${d} numbers are the same for every point and tell the points apart in nothing`);
+    o.features = r.features.map((row) => row.slice());
+    return o;
+  }
+
+  // bits
+  if (r.metric !== 'tanimoto') { add(`reference: for "bits" the "metric" must be "tanimoto", not ${SHOWN(r.metric)}`); ok = false; } else o.metric = r.metric;
+  if (!missing(r.scale)) { add('reference: "scale" belongs to "features"'); ok = false; }
+  if (!Number.isInteger(r.width) || r.width < 1 || r.width > LIMITS.bitWidth) { add(`reference: "width" must be a whole number from 1 to ${LIMITS.bitWidth}, not ${SHOWN(r.width)}`); ok = false; } else o.width = r.width;
+  if (!Array.isArray(r.bits)) { add('reference: "bits" must be a list with one list of bit positions for each point'); return null; }
+  if (r.bits.length !== n) { add(`reference: "bits" has ${r.bits.length} rows and "ids" has ${n}; one row for each point is needed`); return null; }
+  let total = 0, empty = 0;
+  const rowsOk = each(r.bits, 'reference.bits', (row) => {
+    if (!Array.isArray(row)) return `must be a list of bit positions, not ${SHOWN(row)}`;
+    if (o.width !== null && row.length > o.width) return `has ${row.length} bits and the width is ${o.width}`;
+    total += row.length;
+    if (total > LIMITS.bits) return `makes more than ${LIMITS.bits} bits in all`;
+    if (row.length === 0) empty++;
+    let last = -1;
+    for (let j = 0; j < row.length; j++) {
+      const v = row[j];
+      if (!Number.isInteger(v)) return `has ${SHOWN(v)} where a whole number is needed`;
+      if (v < 0 || (o.width !== null && v >= o.width)) return `has the position ${v}, outside 0 to ${o.width === null ? '(width)' : o.width - 1}`;
+      if (v <= last) return `has the position ${v} after ${last}; the positions must be in ascending order and without repeats`;
+      last = v;
+    }
+    return '';
+  });
+  if (!ok || !rowsOk) return null;
+  if (total === 0) warnings.push('reference: no point has a bit on, so every distance is zero');
+  else if (empty) warnings.push(`reference: ${empty} ${empty === 1 ? 'point has' : 'points have'} no bit on; ${empty === 1 ? 'it is' : 'they are'} at distance 1 from every point that has one${empty === 1 ? '' : ' and 0 from each other'}`);
+  o.bits = r.bits.map((row) => row.slice());
+  return o;
 }
 
 // ---- the compiled atlas --------------------------------------------------------------------------------------------
@@ -233,10 +331,26 @@ export function buildAtlas(doc) {
   const marks = Object.keys(doc.marks).map((name) => ({ name, label: doc.marks[name].label ?? name, indices: Int32Array.from(doc.marks[name].ids, (id) => idIndex.get(id)).sort() }));
   return {
     n, ids: doc.ids, x, y, columns, marks, title: doc.title, axes: doc.axes,
+    reference: doc.reference ? buildReference(doc.reference, n) : null,
     extent: { x: [xl, xh], y: [yl, yh] },
     col: (name) => byName.get(name) || null,
     index: (id) => (idIndex.has(id) ? idIndex.get(id) : -1),
   };
+}
+
+/**
+ * The same atlas with more numeric columns, computed from it (the per-point results of the map check). Each is
+ * { name, label, unit, values: Float64Array of n, NaN for no value }. A name the file already uses is refused.
+ */
+export function withColumns(atlas, extra) {
+  const columns = atlas.columns.slice();
+  for (const c of extra) {
+    if (atlas.col(c.name) || columns.some((k) => k.name === c.name)) throw new RangeError(`the file already has a column "${c.name}"`);
+    if (!(c.values instanceof Float64Array) || c.values.length !== atlas.n) throw new RangeError(`the column "${c.name}" needs one value for each of the ${atlas.n} points`);
+    columns.push({ name: c.name, type: 'number', label: c.label ?? c.name, unit: c.unit ?? null, values: c.values, categories: null });
+  }
+  const byName = new Map(columns.map((c) => [c.name, c]));
+  return { ...atlas, columns, col: (name) => byName.get(name) || null };
 }
 
 // ---- statistics ----------------------------------------------------------------------------------------------------
@@ -572,10 +686,13 @@ export function provenance(doc) {
     quantile: 'linear interpolation between the two nearest ranks',
     nearest: 'distance on the map (plane Euclidean), ties by position in the file',
     lasso: 'a point is inside when a ray from it crosses the polygon an odd number of times',
+    reference: 'the original space is a row of numbers for each point (Euclidean, Manhattan or cosine distance, the numbers optionally scaled to mean 0 and standard deviation 1 over all points) or the positions of the bits that are on (distance 1 minus the Tanimoto similarity, two points without a bit on being at distance 0)',
+    check: 'for each point checked, its k nearest points in the original space and on the map, each ordered by distance and then by position in the file; overlap is the share of the k nearest in the original space that are also among the k nearest on the map; trustworthiness and continuity are the measures of Venna and Kaski, each point contributing its own share; the rank correlation is Spearman over pairs of points with the mean rank for ties; a sample of points or pairs is drawn with a seeded generator and said to be a sample',
     limits: LIMITS,
   };
   const d = v.doc;
   const counts = { points: d.ids.length, columns: Object.keys(d.columns).length, marks: Object.keys(d.marks).length, marked: Object.values(d.marks).reduce((s, m) => s + m.ids.length, 0) };
+  if (d.reference) counts.reference = { kind: d.reference.bits ? 'bits' : 'features', metric: d.reference.metric, size: d.reference.bits ? d.reference.width : d.reference.features[0].length };
   return { tool: 'chemspace-atlas', version: VERSION, inputSha256: sha256(canonical(d)), counts, rules, rulesSha256: sha256(canonical(rules)) };
 }
 
@@ -623,9 +740,12 @@ const cellNumber = (v, what, where) => {
 /**
  * A document from a CSV table, with the columns named in `spec`:
  *   { id, x, y, title?, axes?, numbers?: [{ column, name?, label?, unit? }], categories?: [{ column, name?, label?, categories? }],
- *     marks?: [{ column, equals, name?, label? }] }
+ *     marks?: [{ column, equals, name?, label? }],
+ *     reference?: { features: [column, ...], metric, scale?, label? } | { bits: column, form?: 'positions' | 'string', width?, label? } }
  * `id`, `x`, `y` and the other entries name columns of the table; an empty cell is no value. A mark takes the rows whose cell
- * equals `equals` exactly. Returns a document ready for validateAtlas (which does the checking of the values themselves).
+ * equals `equals` exactly. The original space is read from numbers (a column for each, none of them empty) or from one column
+ * of fingerprints: the positions of the bits that are on, separated by spaces (the default), or a text of 0 and 1 of the same
+ * length in every row. Returns a document ready for validateAtlas (which does the checking of the values themselves).
  */
 export function atlasFromCsv(text, spec) {
   if (!isObj(spec)) throw new RangeError('the table description must be an object');
@@ -673,5 +793,57 @@ export function atlasFromCsv(text, spec) {
   }
   if (Object.keys(columns).length) doc.columns = columns;
   if (Object.keys(marks).length) doc.marks = marks;
+  if (spec.reference !== undefined) doc.reference = csvReference(spec.reference, body, at);
   return doc;
+}
+
+const CSV_REF_KEYS = ['features', 'bits', 'form', 'width', 'metric', 'scale', 'label'];
+function csvReference(r, body, at) {
+  if (!isObj(r)) throw new RangeError('the description of the original space must be an object');
+  for (const k of Object.keys(r)) if (!CSV_REF_KEYS.includes(k)) throw new RangeError(`the description of the original space has an unknown field "${k}"`);
+  const out = {};
+  if (r.label !== undefined) out.label = r.label;
+  if ((r.features === undefined) === (r.bits === undefined)) throw new RangeError('the original space is given by "features" (the columns of its numbers) or by "bits" (the column of fingerprints), not both and not neither');
+  if (r.features !== undefined) {
+    if (!Array.isArray(r.features) || r.features.length === 0) throw new RangeError('"features" must be a non-empty list of column names');
+    if (r.form !== undefined || r.width !== undefined) throw new RangeError('"form" and "width" belong to "bits"');
+    const idx = r.features.map((c) => at(c, 'original space'));
+    out.metric = r.metric;
+    if (r.scale !== undefined) out.scale = r.scale;
+    out.features = body.map((row, k) => idx.map((i, q) => {
+      if (row[i].trim() === '') throw new RangeError(`CSV line ${k + 2}: "${r.features[q]}" is empty (every point needs every number of the original space)`);
+      return cellNumber(row[i], r.features[q], `CSV line ${k + 2}`);
+    }));
+    return out;
+  }
+  if (r.scale !== undefined) throw new RangeError('"scale" belongs to "features"');
+  const i = at(r.bits, 'fingerprints');
+  const form = r.form ?? 'positions';
+  if (form !== 'positions' && form !== 'string') throw new RangeError('"form" must be "positions" or "string"');
+  out.metric = r.metric ?? 'tanimoto';
+  if (form === 'positions') {
+    if (r.width === undefined) throw new RangeError('fingerprints given as positions need a "width"');
+    out.width = r.width;
+    out.bits = body.map((row, k) => {
+      const t = row[i].trim();
+      if (t === '') return [];
+      return t.split(/\s+/).map((v) => {
+        if (!/^\d+$/.test(v)) throw new RangeError(`CSV line ${k + 2}: "${v.length > 30 ? `${v.slice(0, 30)}...` : v}" is not a bit position`);
+        return Number(v);
+      });
+    });
+    return out;
+  }
+  let width = null;
+  out.bits = body.map((row, k) => {
+    const t = row[i];
+    if (!/^[01]+$/.test(t)) throw new RangeError(`CSV line ${k + 2}: a fingerprint given as a string holds only 0 and 1 and cannot be empty`);
+    if (width === null) width = t.length; else if (t.length !== width) throw new RangeError(`CSV line ${k + 2}: the fingerprint has ${t.length} characters and the first has ${width}`);
+    const on = [];
+    for (let b = 0; b < t.length; b++) if (t[b] === '1') on.push(b);
+    return on;
+  });
+  if (r.width !== undefined && r.width !== width) throw new RangeError(`"width" is ${r.width} and the fingerprints have ${width} characters`);
+  out.width = width;
+  return out;
 }

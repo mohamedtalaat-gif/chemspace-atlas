@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generate, SETTINGS } from '../scripts/make-demo.mjs';
 import { validateAtlas, buildAtlas, categoryStats, numberStats, colorSpec, SLOTS } from '../src/core.js';
+import { checkFidelity, summarizeCheck } from '../src/fidelity.js';
 
 const file = readFileSync(new URL('../demo/atlas.json', import.meta.url), 'utf8');
 
@@ -70,4 +71,32 @@ test('the demo says in its title that it is synthetic, and holds no structure an
   assert.match(d.title, /synthetic/i);
   assert.doesNotMatch(file, /smiles|inchi|chembl|drugbank/i);
   assert.ok(d.ids.every((id) => /^P\d{5}$/.test(id)));
+});
+
+test('the demo carries an original space of six synthetic numbers for each point, and the map keeps some of the neighbours and not all', () => {
+  const d = JSON.parse(file);
+  assert.equal(d.reference.metric, 'euclidean');
+  assert.equal(d.reference.features.length, d.ids.length);
+  assert.ok(d.reference.features.every((row) => row.length === 6));
+  assert.match(d.reference.label, /synthetic/);
+  const a = buildAtlas(validateAtlas(d).doc);
+  // every point, so that the numbers are exact: the same on every machine, since nothing is random but the seed of the demo
+  const all = checkFidelity(a, { points: 'all' });
+  const sum = summarizeCheck(all);
+  assert.equal(sum.sampled, false);
+  assert.equal(sum.evaluated, a.n);
+  assert.equal(sum.overlap.se, null);
+  assert.ok(sum.overlap.mean > 0.55 && sum.overlap.mean < 0.7, `overlap ${sum.overlap.mean}`);
+  assert.ok(sum.overlap.mean > 100 * sum.baselineOverlap, 'far above a shuffled map');
+  assert.ok(sum.trust.mean > 0.99 && sum.continuity.mean > 0.99, 'displaced neighbours stay near in rank, so the rank measures are close to one');
+  // the clusters differ: the noise of the original space was scaled for each series, and the check sees it
+  const by = new Map();
+  const series = a.col('series');
+  for (let i = 0; i < a.n; i++) { const c = series.categories[series.codes[i]]; if (!by.has(c)) by.set(c, []); by.get(c).push(all.perPoint.overlap[i]); }
+  const means = [...by.values()].map((v) => v.reduce((x, y) => x + y, 0) / v.length);
+  assert.ok(Math.max(...means) - Math.min(...means) > 0.3, 'the series are not alike');
+  // a sample says the same, within its stated error
+  const part = summarizeCheck(checkFidelity(a, { points: 2000 }));
+  assert.equal(part.sampled, true);
+  assert.ok(Math.abs(part.overlap.mean - sum.overlap.mean) < 3.5 * part.overlap.se, `sample ${part.overlap.mean} \u00b1 ${part.overlap.se} against ${sum.overlap.mean}`);
 });

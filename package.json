@@ -1,18 +1,19 @@
 {
   "name": "chemspace-atlas",
-  "version": "1.0.0",
-  "description": "A web component that draws a two-dimensional map of points on a canvas, 200,000 of them at most: colour by a number or a category, filters, a lasso, marked sets, the nearest points to a query, and a summary of whatever is selected.",
+  "version": "1.1.0",
+  "description": "A web component that draws a two-dimensional map of points on a canvas, 200,000 of them at most: colour by a number or a category, filters, a lasso, marked sets, the nearest points to a query, a summary of whatever is selected, and a check of the map against the original space the points were embedded from.",
   "type": "module",
   "main": "src/chemspace-atlas.js",
   "exports": {
     ".": "./src/chemspace-atlas.js",
-    "./core": "./src/core.js"
+    "./core": "./src/core.js",
+    "./fidelity": "./src/fidelity.js"
   },
   "files": [
     "src"
   ],
   "scripts": {
-    "test": "node scripts/check-test-count.mjs test --min 109",
+    "test": "node scripts/check-test-count.mjs test --min 148",
     "test:runner": "node --test",
     "demo-data": "node scripts/make-demo.mjs"
   },

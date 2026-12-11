@@ -13,7 +13,7 @@
 </style>
 <main>
   <h1>chemspace-atlas</h1>
-  <p>A synthetic map of 20,000 points in twelve clusters, standing in for the two-dimensional embedding of a compound library. Each point has a score, a class cut from it, a series (its cluster), a skewed penalty and a size, some with no value. Colour the map by any of them, filter on any column, drag a lasso round some points and compare the selection with all points, or give a position and see its nearest points. The data are made by <code>scripts/make-demo.mjs</code> from a fixed seed and belong to nobody.</p>
+  <p>A synthetic map of 20,000 points in twelve clusters, standing in for the two-dimensional embedding of a compound library. Each point has a score, a class cut from it, a series (its cluster), a skewed penalty and a size, some with no value. Colour the map by any of them, filter on any column, drag a lasso round some points and compare the selection with all points, or give a position and see its nearest points. The file also carries the six numbers each point was made from: open "Check the map against the original space" to see how many of a point's nearest points in that space are still its nearest on the map, colour the map by the result, and select one point to see the two neighbourhoods side by side. The data are made by <code>scripts/make-demo.mjs</code> from a fixed seed and belong to nobody.</p>
   <button id="theme" type="button">Light theme</button>
   <chemspace-atlas src="atlas.json" color="score"></chemspace-atlas>
 </main>

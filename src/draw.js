@@ -40,13 +40,13 @@ export function ticks(lo, hi) {
 export const THEMES = Object.freeze({
   dark: {
     text: '#e1e8f2', muted: '#93a3ba', rule: '#2b3d57', point: '#7aa2f7', ghost: 'rgba(147,163,186,0.14)', missing: 'rgba(147,163,186,0.6)', other: '#8a97ab',
-    selection: 'rgba(255,255,255,0.5)', accent: '#e8cf5a', lasso: 'rgba(232,207,90,0.18)',
+    selection: 'rgba(255,255,255,0.5)', accent: '#e8cf5a', lasso: 'rgba(232,207,90,0.18)', compare: '#8fd3ff',
     marks: ['#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#4dd0e1', '#ffab91', '#aed581', '#f48fb1'],
     ramp: ['#4a58d8', '#3f7ad6', '#2f9bc9', '#27b3b0', '#4cc78e', '#8bd76a', '#c9df5a', '#f4e75c', '#fff59d'],
   },
   light: {
     text: '#0e1726', muted: '#51627b', rule: '#cdd6e3', point: '#2c54c9', ghost: 'rgba(81,98,123,0.12)', missing: 'rgba(81,98,123,0.55)', other: '#8a9ab2',
-    selection: 'rgba(0,0,0,0.4)', accent: '#8f7a10', lasso: 'rgba(143,122,16,0.15)',
+    selection: 'rgba(0,0,0,0.4)', accent: '#8f7a10', lasso: 'rgba(143,122,16,0.15)', compare: '#0b5cad',
     marks: ['#c0392b', '#b36b00', '#0b8a64', '#7b3fb5', '#00838f', '#bf5b3b', '#4c7a1b', '#ad1457'],
     ramp: ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'],
   },
@@ -211,7 +211,7 @@ function starPath(ctx, x, y, rad) {
  * where `mask` is 1 are drawn), `query` is { x, y } or null, `neighbours` a list of point indices, `lasso` a flat list of
  * screen coordinates. Returns { selected, marked: [count drawn for each mark] }.
  */
-export function drawOverlay(ctx, { w, h, atlas, view, mask = null, theme = 'dark', size = 2.5, selected = null, marks = [], query = null, neighbours = [], hover = -1, lasso = null }) {
+export function drawOverlay(ctx, { w, h, atlas, view, mask = null, theme = 'dark', size = 2.5, selected = null, marks = [], query = null, neighbours = [], compare = null, hover = -1, lasso = null }) {
   const t = THEMES[theme];
   const r = plotRect(w, h);
   ctx.clearRect(0, 0, w, h);
@@ -260,6 +260,29 @@ export function drawOverlay(ctx, { w, h, atlas, view, mask = null, theme = 'dark
     starPath(ctx, qx, qy, 9);
     ctx.fill(); ctx.stroke();
   }
+  let nCompared = 0;
+  if (compare && compare.from >= 0 && compare.from < atlas.n) {
+    // The nearest points of one point in the original space: a line to each and a filled dot on it. The nearest points on the
+    // map: a ring each. A point with a line and a ring is a neighbour the map kept; a line alone is one it lost; a ring alone
+    // is one it made up.
+    const [fx, fy] = toScreen(view, w, h, atlas.x[compare.from], atlas.y[compare.from]);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = t.compare; ctx.fillStyle = t.compare;
+    for (const j of compare.original) {
+      if (!(j >= 0 && j < atlas.n)) continue;
+      const [sx, sy] = toScreen(view, w, h, atlas.x[j], atlas.y[j]);
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, size + 1.5, 0, Math.PI * 2); ctx.fill();
+      nCompared++;
+    }
+    ctx.lineWidth = 1.6; ctx.strokeStyle = t.text;
+    for (const j of compare.map) {
+      if (!(j >= 0 && j < atlas.n)) continue;
+      const [sx, sy] = toScreen(view, w, h, atlas.x[j], atlas.y[j]);
+      ctx.beginPath(); ctx.arc(sx, sy, size + 5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.lineWidth = 2; ctx.strokeStyle = t.text; ctx.fillStyle = t.compare;
+    ctx.beginPath(); ctx.arc(fx, fy, size + 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
   if (hover >= 0 && hover < atlas.n && (mask === null || mask[hover])) {
     const [sx, sy] = toScreen(view, w, h, atlas.x[hover], atlas.y[hover]);
     ctx.lineWidth = 1.6; ctx.strokeStyle = t.text;
@@ -276,5 +299,5 @@ export function drawOverlay(ctx, { w, h, atlas, view, mask = null, theme = 'dark
     ctx.lineWidth = 1.5; ctx.strokeStyle = t.accent; ctx.setLineDash([5, 4]); ctx.stroke();
     ctx.restore();
   }
-  return { selected: nSel, marked: markedCounts };
+  return { selected: nSel, marked: markedCounts, compared: nCompared };
 }

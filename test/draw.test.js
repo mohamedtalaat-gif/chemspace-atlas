@@ -231,7 +231,7 @@ test('the overlay counts what it draws: the selected points in the window and pa
   const ctx = fakeCtx();
   const marks = a.marks.map((m, k) => ({ indices: m.indices, shape: markShape(k), color: THEMES.dark.marks[k] }));
   const r = drawOverlay(ctx, { w: W, h: H, atlas: a, view, mask, selected: Int32Array.of(0, 2, 7), marks });
-  assert.deepEqual(r, { selected: 2, marked: [1, 1] }, 'c (2) fails the filter, so it is neither selected-drawn nor marked-drawn');
+  assert.deepEqual(r, { selected: 2, marked: [1, 1], compared: 0 }, 'c (2) fails the filter, so it is neither selected-drawn nor marked-drawn');
   assert.equal(ctx.calls.filter((c) => c[0] === 'fillRect').length, 2);
   assert.ok(nums(ctx.calls).every(Number.isFinite));
   assert.equal(ctx.calls.filter((c) => c[0] === 'save').length, ctx.calls.filter((c) => c[0] === 'restore').length);
@@ -288,4 +288,53 @@ test('a drawing with no points in the window and with MISSING for every slot sti
   const far = drawBase(fakeCtx(), { w: W, h: H, atlas: a, view: { cx: 1e6, cy: 1e6, scale: 10 }, spec: colorSpec(a, 'v') });
   assert.deepEqual(far, { drawn: 0, ghosts: 0 });
   assert.equal(MISSING, 255);
+});
+
+test('a comparison draws a line and a dot for each nearest point in the original space, a ring for each nearest on the map, and the point itself', () => {
+  const a = atlas();
+  const view = fitView(a.extent, W, H, 40);
+  const ctx = fakeCtx();
+  const r = drawOverlay(ctx, { w: W, h: H, atlas: a, view, size: 3, compare: { from: 4, original: [0, 1, 2], map: [1, 3] } });
+  assert.equal(r.compared, 3);
+  const lines = ctx.calls.filter((c) => c[0] === 'lineTo');
+  const [fx, fy] = toScreen(view, W, H, a.x[4], a.y[4]);
+  assert.equal(lines.length, 3, 'one line to each nearest point in the original space');
+  const moves = ctx.calls.filter((c) => c[0] === 'moveTo');
+  assert.ok(moves.every((m) => Math.abs(m[1] - fx) < 1e-9 && Math.abs(m[2] - fy) < 1e-9), 'every line starts at the point compared');
+  lines.forEach((l, p) => {
+    const [sx, sy] = toScreen(view, W, H, a.x[[0, 1, 2][p]], a.y[[0, 1, 2][p]]);
+    assert.ok(Math.abs(l[1] - sx) < 1e-9 && Math.abs(l[2] - sy) < 1e-9, `line ${p} ends at its nearest point`);
+  });
+  const arcs = ctx.calls.filter((c) => c[0] === 'arc');
+  assert.equal(arcs.length, 3 + 2 + 1, 'three dots, two rings, the point itself');
+  assert.deepEqual(arcs.slice(3, 5).map((c) => c[3]), [8, 8], 'a ring is the size of the point plus 5');
+  assert.deepEqual(arcs.slice(0, 3).map((c) => c[3]), [4.5, 4.5, 4.5], 'a dot is the size of the point plus 1.5');
+  assert.equal(arcs[5][3], 6);
+  assert.equal(ctx.calls.filter((c) => c[0] === 'save').length, ctx.calls.filter((c) => c[0] === 'restore').length);
+  assert.ok(nums(ctx.calls).every(Number.isFinite));
+});
+
+test('a comparison with an index that is not on the map, or none, draws nothing of it, and an index inside a list that is not on the map is skipped', () => {
+  const a = atlas();
+  const view = fitView(a.extent, W, H, 40);
+  for (const compare of [null, { from: -1, original: [0], map: [0] }, { from: 8, original: [0], map: [0] }, { from: 99, original: [0], map: [0] }]) {
+    const ctx = fakeCtx();
+    const r = drawOverlay(ctx, { w: W, h: H, atlas: a, view, compare });
+    assert.equal(r.compared, 0);
+    assert.equal(ctx.calls.filter((c) => c[0] === 'arc').length, 0);
+  }
+  const ctx = fakeCtx();
+  const r = drawOverlay(ctx, { w: W, h: H, atlas: a, view, compare: { from: 0, original: [1, 99, -3], map: [2, 77] } });
+  assert.equal(r.compared, 1);
+  assert.equal(ctx.calls.filter((c) => c[0] === 'arc').length, 1 + 1 + 1);
+});
+
+test('a comparison is drawn in both themes with a colour of its own', () => {
+  assert.notEqual(THEMES.dark.compare, THEMES.light.compare);
+  for (const theme of ['dark', 'light']) {
+    const a = atlas();
+    const ctx = fakeCtx();
+    drawOverlay(ctx, { w: W, h: H, atlas: a, view: fitView(a.extent, W, H, 40), theme, compare: { from: 0, original: [1], map: [1] } });
+    assert.ok(ctx.calls.some((c) => c[0] === 'set strokeStyle' && c[1] === THEMES[theme].compare), theme);
+  }
 });

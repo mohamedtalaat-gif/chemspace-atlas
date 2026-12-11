@@ -5,13 +5,19 @@ import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { LIMITS, validateAtlas, buildAtlas, buildGrid, nearestK, applyFilters, colorSpec, selectPolygon, summarizeSelection, provenance, fitView } from '../src/core.js';
 import { drawBase, drawOverlay } from '../src/draw.js';
+import { CHECK, checkPlan, checkFidelity, comparePoint } from '../src/fidelity.js';
 
 // Budgets. Each is the value measured on 11 December 2026 plus a margin; a feature that needs more raises the number here
 // in the same change, so growth is a decision and not an accident. The timings are medians on an Apple laptop with Node 24.
-// source shipped to the page: 97,100 bytes, 29,450 gzipped; demo data 1,104,301 bytes, 315,178 gzipped
+// source shipped to the page: 145,444 bytes, 43,897 gzipped; demo data 1,790,251 bytes, 516,142 gzipped
 // a document at the limits (200,000 points, three columns, two marked sets): check + compile 60 ms, grid 1 ms, a filter 2 ms, three colour
 // specs 28 ms, 100 nearest-10 queries 22 ms, a lasso with its summary 4 ms, one redraw of base and overlay 7 ms, the record 410 ms
-const BUDGET = { rawBytes: 106000, gzipBytes: 32500, demoRawBytes: 1200000, demoGzipBytes: 345000, loadMs: 400, gridMs: 30, filterMs: 60, colourMs: 250, queryMs: 300, lassoMs: 80, drawMs: 150, recordMs: 4000 };
+// an original space at the limits (200,000 points of 25 numbers, or 49 bits each): check + compile 130 ms, 20 points checked 300 ms to 400 ms,
+// the default plan 3.4 s, one point compared 10 to 16 ms, the record 2.4 s
+const BUDGET = {
+  rawBytes: 152000, gzipBytes: 46500, demoRawBytes: 1850000, demoGzipBytes: 545000, loadMs: 400, gridMs: 30, filterMs: 60, colourMs: 250, queryMs: 300, lassoMs: 80, drawMs: 150, recordMs: 4000,
+  refLoadMs: 800, check20Ms: 2500, planMs: 12000, compareMs: 250, refRecordMs: 8000,
+};
 
 const SRC = new URL('../src/', import.meta.url);
 const files = readdirSync(SRC).filter((f) => f.endsWith('.js'));
@@ -54,7 +60,7 @@ test('the component file is valid JavaScript and imports only its own files', ()
   assert.equal(r.status, 0, r.stderr);
   const text = readFileSync(new URL('chemspace-atlas.js', SRC), 'utf8');
   const imports = [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(imports.sort(), ['./core.js', './draw.js']);
+  assert.deepEqual(imports.sort(), ['./core.js', './draw.js', './fidelity.js']);
   for (const spec of imports) assert.ok(files.includes(spec.slice(2)), `${spec} is not a file of src`);
 });
 
@@ -110,4 +116,48 @@ test('a document at the limits is checked, compiled, filtered, coloured, searche
   assert.ok(m.lasso <= BUDGET.lassoMs, `a lasso took ${m.lasso} ms, over ${BUDGET.lassoMs}`);
   assert.ok(m.draw <= BUDGET.drawMs, `a redraw took ${m.draw} ms, over ${BUDGET.drawMs}`);
   assert.ok(m.record <= BUDGET.recordMs, `the record took ${m.record} ms, over ${BUDGET.recordMs}`);
+});
+
+/** The most an original space may hold: 200,000 points with 25 numbers each, or with 49 bits on each (9.8 million of the 10 million allowed). */
+function bigReference(kind) {
+  let seed = 11;
+  const r = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const n = LIMITS.points;
+  const ids = Array.from({ length: n }, (_, i) => `P${i}`);
+  const x = ids.map(() => (r() - 0.5) * 40), y = ids.map(() => (r() - 0.5) * 40);
+  if (kind === 'features') {
+    const d = Math.floor(LIMITS.referenceCells / n);
+    return { ids, x, y, reference: { metric: 'euclidean', scale: 'standardize', features: ids.map((_, i) => Array.from({ length: d }, (_, j) => (j === 0 ? x[i] : j === 1 ? y[i] : r() * 4))) } };
+  }
+  const width = 2048;
+  return { ids, x, y, reference: { metric: 'tanimoto', width, bits: ids.map(() => { const on = new Set(); while (on.size < 49) on.add(Math.floor(r() * width)); return [...on].sort((p, q) => p - q); }) } };
+}
+
+test('an original space at the limits is checked and compiled, a few points are checked and one is compared, within the time budget, and the default plan fits its budget', (t) => {
+  for (const kind of ['features', 'bits']) {
+    const raw = bigReference(kind);
+    const v = validateAtlas(raw);
+    assert.equal(v.ok, true, v.errors.slice(0, 3).join('; '));
+    const load = time(() => buildAtlas(validateAtlas(raw).doc), 3);
+    const a = buildAtlas(v.doc);
+    const plan = checkPlan(a);
+    const t20 = time(() => checkFidelity(a, { points: 20 }), 3);
+    const cmp = time(() => comparePoint(a, 777), 5);
+    t.diagnostic(`${kind}: check+compile ${load.toFixed(0)} ms; 20 points checked ${t20.toFixed(0)} ms (${(t20 / 20).toFixed(1)} ms each); the default plan checks ${plan.points} points; one point compared ${cmp.toFixed(0)} ms`);
+    assert.ok(load <= BUDGET.refLoadMs, `${kind}: loading took ${load} ms, over ${BUDGET.refLoadMs}`);
+    assert.ok(t20 <= BUDGET.check20Ms, `${kind}: 20 points took ${t20} ms, over ${BUDGET.check20Ms}`);
+    assert.ok(cmp <= BUDGET.compareMs, `${kind}: a comparison took ${cmp} ms, over ${BUDGET.compareMs}`);
+    assert.ok(plan.points >= CHECK.minPoints && plan.points < a.n, `${kind}: the default plan checks a sample (${plan.points})`);
+    assert.ok(plan.steps <= CHECK.budget + plan.stepsPerPoint, `${kind}: the plan stays inside its budget`);
+    // the plan promises a few seconds; measure the promise, with room for a slower machine
+    const t0 = performance.now();
+    checkFidelity(a, { points: 8 });
+    const perPoint = (performance.now() - t0) / 8;
+    assert.ok(perPoint * plan.points <= BUDGET.planMs, `${kind}: the default plan would take ${(perPoint * plan.points).toFixed(0)} ms, over ${BUDGET.planMs}`);
+    const t1 = performance.now();
+    provenance(raw);
+    const rec = performance.now() - t1;
+    t.diagnostic(`${kind}: record ${rec.toFixed(0)} ms`);
+    assert.ok(rec <= BUDGET.refRecordMs, `${kind}: the record took ${rec} ms, over ${BUDGET.refRecordMs}`);
+  }
 });

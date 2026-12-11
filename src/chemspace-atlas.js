@@ -1,19 +1,23 @@
 /*!
  * chemspace-atlas: a map of points on a canvas, with the controls to read it. Colour by a number or a category, filters on any
  * column, a lasso, marked sets, the nearest points to a query, and a summary of whatever is selected next to the same summary
- * of all points. The coordinates are taken as given; nothing is embedded or fitted here. The arithmetic is in core.js, the
- * drawing in draw.js. No dependencies. MIT licence.
+ * of all points. The coordinates are taken as given; nothing is embedded or fitted here. When the file carries the original
+ * space the map was made from, the page measures how well the map keeps each point's neighbours. The arithmetic is in core.js
+ * and fidelity.js, the drawing in draw.js. No dependencies. MIT licence.
  */
 import {
-  validateAtlas, buildAtlas, buildGrid, applyFilters, checkFilters, colorSpec, nearestK, selectPolygon, mergeSelection, hop, summarizeSelection,
+  validateAtlas, buildAtlas, withColumns, buildGrid, applyFilters, checkFilters, colorSpec, nearestK, selectPolygon, mergeSelection, hop, summarizeSelection,
   fitView, toScreen, toMap, zoomAt, panView, describeMap, formatNumber, provenance, NEIGHBOURS,
 } from './core.js';
+import { CHECK, CHECK_COLUMNS, checkPlan, fidelityRunner, comparePoint, checkColumns, summarizeCheck } from './fidelity.js';
 import { esc, num, drawBase, drawOverlay, legendFor, THEMES, markShape, plotRect } from './draw.js';
 
 const TOOLS = ['move', 'lasso'];
 const SIZE = { min: 1, max: 8, step: 0.5, default: 2.5 };
 const IDS_SHOWN = 50;
 const GLYPH = { ring: '○', diamond: '◇', triangle: '△', square: '□' };
+const CHECK_KS = [5, 10, 20, 50];
+const METRIC_TEXT = { euclidean: 'Euclidean distance', manhattan: 'Manhattan distance', cosine: 'cosine distance', tanimoto: 'Tanimoto distance (1 minus the Tanimoto similarity)' };
 
 const CSS = `
 [hidden] { display: none !important; }
@@ -57,6 +61,9 @@ fieldset label { display: inline-flex; align-items: center; gap: 0.3rem; margin:
 table { border-collapse: collapse; margin-top: 0.4rem; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
 th, td { padding: 0.15rem 1rem 0.15rem 0; text-align: left; vertical-align: top; } th { font-weight: 600; }
 .ids { overflow-wrap: anywhere; font-size: 0.8rem; color: var(--ca-muted, #93a3ba); }
+progress { width: 12rem; max-width: 100%; accent-color: var(--_ac); vertical-align: middle; }
+dl.chk { margin: 0.5rem 0; } dl.chk > div { margin: 0 0 0.55rem; } dl.chk dt { display: inline; font-weight: 600; }
+dl.chk dd { margin: 0; } dl.chk dd.val { display: inline; margin-left: 0.6rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--_ac); }
 .note { margin: 0.7rem 0 0; } .err { color: var(--ca-error, #ff7070); font-size: 0.9rem; } .warn { color: var(--ca-muted, #93a3ba); font-size: 0.85rem; }
 pre.rec { margin: 0.4rem 0 0; font-size: 0.78rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ca-muted, #93a3ba); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -70,9 +77,18 @@ class ChemspaceAtlas extends HTMLElement {
   constructor() {
     super();
     this.root = this.attachShadow({ mode: 'open' });
-    this.atlas = null;
+    this.atlas = null; // what is shown: the file's columns, and after a check the per-point results too
+    this.base = null; // the atlas of the file alone
     this.doc = null;
     this.grid = null;
+    this.check = null;
+    this.run = null;
+    this.compare = null;
+    this.checkK = NEIGHBOURS;
+    this.checkPoints = '';
+    this.checkError = '';
+    this._cmpKey = '';
+    this._rate = null;
     this.spec = { kind: 'none', name: null };
     this.colorBy = null;
     this.wantedColor = null;
@@ -151,6 +167,11 @@ class ChemspaceAtlas extends HTMLElement {
     const v = validateAtlas(doc);
     this.warnings = v.warnings;
     this.attrErrors = this.attrErrors.filter((m) => !m.startsWith('color='));
+    this.stopCheck();
+    this.check = null;
+    this.compare = null;
+    this._cmpKey = '';
+    this.checkError = '';
     this._prov = null;
     this.selected = new Int32Array(0);
     this.query = null;
@@ -159,12 +180,13 @@ class ChemspaceAtlas extends HTMLElement {
     this.lasso = null;
     if (!v.ok) {
       this.atlas = null;
+      this.base = null;
       this.grid = null;
       this.error = `The file has problems and was not drawn: ${v.errors.slice(0, 3).join('; ')}${v.errors.length > 3 ? `; and ${v.errors.length - 3} more` : ''}`;
     } else {
       this.error = '';
       this.doc = v.doc;
-      this.atlas = buildAtlas(v.doc);
+      this.base = this.atlas = buildAtlas(v.doc);
       this.grid = buildGrid(this.atlas);
       this.filters = { numbers: Object.create(null), categories: Object.create(null) };
       this.mask = null;
@@ -258,7 +280,66 @@ class ChemspaceAtlas extends HTMLElement {
   record() {
     if (!this.doc) return null;
     if (!this._prov) this._prov = provenance(this.doc);
-    return this._prov;
+    return this.check ? { ...this._prov, check: summarizeCheck(this.check) } : this._prov;
+  }
+
+  /**
+   * Check the map against the original space the file carries ("reference"). Options { k, points ('all' or a number),
+   * budget, seed, pairs } as for fidelityRunner. The work is done in slices so that the page stays responsive. Resolves with
+   * the summary of the result, or with null when it was stopped or replaced; rejects with a RangeError when it cannot be done
+   * (no original space, bad options). When it is done the per-point results are columns of the map: map_overlap, map_trust and
+   * map_continuity, and a 'chemspace-atlas-check' event carries the summary.
+   */
+  async runCheck(options = {}) {
+    if (!this.base) throw new RangeError('there is no map to check');
+    const runner = fidelityRunner(this.base, options);
+    this.stopCheck();
+    const mine = { runner, stopped: false };
+    this.run = mine;
+    this.checkError = '';
+    this.update();
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    let worked = 0; // time spent computing, not waiting for the page
+    let chunk = 8;
+    while (!runner.done) {
+      if (mine.stopped) return null;
+      const s0 = now();
+      runner.step(chunk);
+      const took = Math.max(1, now() - s0);
+      worked += took;
+      const target = typeof document !== 'undefined' && document.hidden ? 1000 : 30; // a hidden page gets one turn a second
+      chunk = Math.max(1, Math.min(chunk * 16, Math.round(chunk * (target / took))));
+      this.drawCheckStatus();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    if (mine.stopped) return null;
+    const result = runner.result();
+    this._rate = (result.evaluated * runner.plan.stepsPerPoint) / Math.max(1, worked);
+    this.finishCheck(result);
+    return summarizeCheck(result);
+  }
+
+  /** Stop a check that is running; nothing is kept of it. */
+  stopCheck() {
+    if (this.run) { this.run.stopped = true; this.run = null; }
+  }
+
+  /** The summary of the last check, or null. */
+  getCheck() { return this.check ? summarizeCheck(this.check) : null; }
+
+  finishCheck(result) {
+    this.run = null;
+    this.check = result;
+    this.checkK = result.k;
+    this.atlas = withColumns(this.base, checkColumns(result));
+    this.refreshColumns();
+    if (Object.keys(this.filters.numbers).length || Object.keys(this.filters.categories).length) this.refilter();
+    this.spec = colorSpec(this.atlas, this.colorBy, { robust: this.robust });
+    this._cmpKey = '';
+    this.update();
+    this.schedule(true, true);
+    this.dispatchEvent(new CustomEvent('chemspace-atlas-check', { detail: summarizeCheck(result) }));
+    this.emit();
   }
 
   getState() {
@@ -274,6 +355,8 @@ class ChemspaceAtlas extends HTMLElement {
       query: this.query ? { ...this.query } : null,
       neighbours: a ? this.neighbours.map((n) => ({ id: a.ids[n.index], distance: n.distance })) : [],
       summary: a && this.selected.length ? summarizeSelection(a, this.selected) : null,
+      check: this.check ? summarizeCheck(this.check) : null,
+      compare: this.compare ? { id: this.compare.id, k: this.compare.k, shared: this.compare.shared, overlap: this.compare.overlap, original: this.compare.original.map((o) => o.id), map: this.compare.map.map((o) => o.id) } : null,
       warnings: this.warnings,
     };
   }
@@ -284,7 +367,8 @@ class ChemspaceAtlas extends HTMLElement {
     this.built = true;
     const a = this.atlas;
     const title = a && a.title ? a.title : 'Map';
-    const colorOptions = a ? `<option value="">no colour</option>${a.columns.map((c) => `<option value="${esc(c.name)}">${esc(c.label)}${c.unit ? ` (${esc(c.unit)})` : ''}</option>`).join('')}` : '';
+    const colorOptions = a ? this.colorOptionsHtml() : '';
+    const ks = CHECK_KS.filter((k) => a && 2 * k < a.n);
     const filters = a ? a.columns.map((c, k) => this.filterBlock(c, k)).join('') : '';
     const marks = a ? a.marks.map((m, k) => `<label><input type="checkbox" data-mark="${esc(m.name)}" checked> <span data-glyph="${k}"></span> ${esc(m.label)} (${m.indices.length})</label>`).join('') : '';
     this.root.innerHTML = `<style>${CSS}</style>
@@ -321,8 +405,19 @@ class ChemspaceAtlas extends HTMLElement {
           <div class="bar"><label>x <input type="number" step="any" data-qx></label><label>y <input type="number" step="any" data-qy></label>
           <button type="button" class="btn" data-qgo>Place on the map</button><button type="button" class="btn" data-qoff>Remove</button><button type="button" class="btn" data-qsel>At the centre of the selection</button></div>
           <div data-q class="hint"></div></details>
+        <details data-ctl data-checkd><summary>Check the map against the original space</summary>
+          <div data-chk-head></div>
+          <div class="bar" data-chk-ctl>
+            <label>Neighbours (k) <select data-ck aria-label="Number of neighbours to compare">${ks.map((k) => `<option value="${k}"${k === this.checkK ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+            <label>Points to check <select data-cpoints aria-label="Which points to check"><option value="">a sample (a few seconds)</option><option value="all">all of them</option></select></label>
+            <button type="button" class="btn" data-crun>Run the check</button><button type="button" class="btn" data-cstop hidden>Stop</button>
+          </div>
+          <div class="hint" aria-live="polite" data-chk-status></div>
+          <div class="err" data-chk-err></div>
+          <div data-chk-result></div>
+          <div data-compare></div></details>
         <details data-ctl data-recd><summary>Record of what is shown</summary><pre class="rec" data-rec></pre></details>
-        <p class="note">The positions are taken as given. Distances and clusters on a map made by an embedding are not distances in the original space, and the page does not check that they are.</p>
+        <p class="note" data-note></p>
       </div>`;
     const $ = (q) => this.root.querySelector(q);
     this.cBase = $('[data-base]');
@@ -353,7 +448,30 @@ class ChemspaceAtlas extends HTMLElement {
       this.set({ query: { x: c[0], y: c[1], id: 'centre of the selection' } });
     });
     $('[data-recd]').addEventListener('toggle', () => this.drawRecord());
+    if (a.reference) {
+      $('[data-crun]').addEventListener('click', () => {
+        const pts = $('[data-cpoints]').value;
+        this.runCheck({ k: Number($('[data-ck]').value), points: pts === 'all' ? 'all' : null }).catch((e) => { this.checkError = e.message; this.drawCheckStatus(); });
+      });
+      $('[data-cstop]').addEventListener('click', () => { this.stopCheck(); this.update(); });
+      $('[data-ck]').addEventListener('change', (e) => { this.checkK = Number(e.target.value); this._cmpKey = ''; this.update(); });
+      $('[data-cpoints]').addEventListener('change', (e) => { this.checkPoints = e.target.value; this.drawCheckStatus(); });
+      $('[data-chk-result]').addEventListener('click', (e) => { const b = e.target.closest('[data-colorby]'); if (b) this.set({ color: b.dataset.colorby }); });
+    }
     this.wirePointer();
+    this.syncFiltersUI();
+  }
+
+  colorOptionsHtml() {
+    const a = this.atlas;
+    return `<option value="">no colour</option>${a.columns.map((c) => `<option value="${esc(c.name)}">${esc(c.label)}${c.unit ? ` (${esc(c.unit)})` : ''}</option>`).join('')}`;
+  }
+
+  /** After the per-point results of a check became columns: the colour menu and the filters list them too. */
+  refreshColumns() {
+    const a = this.atlas, $ = (q) => this.root.querySelector(q);
+    $('[data-color]').innerHTML = this.colorOptionsHtml();
+    $('[data-filters]').innerHTML = a.columns.map((c, k) => this.filterBlock(c, k)).join('');
     this.syncFiltersUI();
   }
 
@@ -476,7 +594,7 @@ class ChemspaceAtlas extends HTMLElement {
       this._dirty.over = false;
       const th = THEMES[this.theme];
       const marks = this.atlas.marks.map((m, k) => ({ m, k })).filter(({ m }) => this.marksShown.has(m.name)).map(({ m, k }) => ({ indices: m.indices, shape: markShape(k), color: th.marks[k % th.marks.length] }));
-      drawOverlay(this.ctxT, { ...common, selected: this.selected, marks, query: this.query, neighbours: this.neighbours.map((n) => n.index), hover: this.hover, lasso: this.lasso });
+      drawOverlay(this.ctxT, { ...common, selected: this.selected, marks, query: this.query, neighbours: this.neighbours.map((n) => n.index), compare: this.compare ? { from: this.compare.index, original: this.compare.original.map((o) => o.index), map: this.compare.map.map((o) => o.index) } : null, hover: this.hover, lasso: this.lasso });
     }
   }
 
@@ -641,11 +759,108 @@ class ChemspaceAtlas extends HTMLElement {
     $('[data-clear]').disabled = this.selected.length === 0;
     this.drawLegend();
     this.cBase.setAttribute('aria-label', describeMap({ atlas: a, colorBy: this.colorBy, visible: this.visible, selected: this.selected.length, marksShown: a.marks.filter((m) => this.marksShown.has(m.name)).map((m) => m.label) }));
+    this.updateCompare();
     this.drawReadout();
     this.drawSelection();
     this.drawQuery();
     this.drawAt();
+    this.drawCheck();
     this.drawRecord();
+  }
+
+  /** With exactly one point selected and an original space in the file, compare that point's two neighbourhoods. */
+  updateCompare() {
+    const a = this.atlas;
+    const want = a && a.reference && this.selected.length === 1 ? this.selected[0] : -1;
+    const key = want < 0 ? '' : `${want}:${this.checkK}`;
+    if (key === this._cmpKey) return;
+    this._cmpKey = key;
+    this.compare = null;
+    if (want >= 0) { try { this.compare = comparePoint(a, want, this.checkK); } catch (_) { this.compare = null; } }
+    this.schedule(false, true);
+  }
+
+  drawCheck() {
+    const $ = (q) => this.root.querySelector(q);
+    const a = this.base;
+    if (!a) return;
+    const ref = a.reference;
+    const note = $('[data-note]');
+    const given = 'The positions are taken as given. Distances and clusters on a map made by an embedding are not distances in the original space.';
+    if (!ref) {
+      $('[data-chk-head]').innerHTML = '<p class="hint">This file has no original space, so the page cannot say how far the map keeps the neighbours of the points. Add a "reference" to the file: a row of numbers for each point, or the bits of its fingerprint (the README shows how).</p>';
+      $('[data-chk-ctl]').hidden = true;
+      $('[data-chk-status]').textContent = '';
+      $('[data-chk-result]').innerHTML = '';
+      $('[data-compare]').innerHTML = '';
+      note.textContent = `${given} This file does not carry the original space, so they are not checked.`;
+      return;
+    }
+    const what = ref.kind === 'bits' ? `fingerprints of ${ref.size} bits` : `${ref.size} number${ref.size === 1 ? '' : 's'} for each point${ref.scale === 'standardize' ? ', each scaled to mean 0 and standard deviation 1' : ''}`;
+    $('[data-chk-head]').innerHTML = `<p>The original space${ref.label ? ` (${esc(ref.label)})` : ''}: ${esc(what)}, compared by ${esc(METRIC_TEXT[ref.metric])}. The check asks, for each point, whether the points nearest to it in that space are also the points nearest to it on the map.</p>`;
+    $('[data-chk-ctl]').hidden = false;
+    this.drawCheckStatus();
+    const r = this.check;
+    const dec = (v, d) => (v === null || v === undefined ? 'n/a' : v.toFixed(d));
+    const withError = (o, d, ds = d) => `${dec(o.mean, d)}${o.se !== null ? ` \u00b1 ${dec(o.se, ds)}` : ''}`;
+    if (!r) {
+      $('[data-chk-result]').innerHTML = '';
+      note.textContent = `${given} The map has not been checked yet: run the check above to see how far it keeps the neighbours.`;
+    } else {
+      const k = r.k;
+      const names = { overlap: 'map_overlap', trust: 'map_trust', continuity: 'map_continuity' };
+      const rows = [
+        ['Neighbour overlap', withError(r.overlap, 3), `The share of a point\u2019s ${k} nearest points in the original space that are also among its ${k} nearest on the map. A map with the positions shuffled would score about ${dec(r.baseline.overlap, 4)}.`],
+        ['Trustworthiness', withError(r.trust, 4, 5), `How few false neighbours the map invents. A point on the map next to a point that is far away in the original space costs more the further down the original list that point was. 1 is none.`],
+        ['Continuity', withError(r.continuity, 4, 5), `The same for neighbours the map lost: a near point in the original space that the map put far away costs more the further down the map list it fell. 1 is none.`],
+        ['Rank correlation of distances', dec(r.spearman.rho, 3), `Spearman correlation between the distance in the original space and on the map, over ${r.spearman.pairs} ${r.spearman.exact ? 'pairs of points (all of them)' : `pairs of points drawn at random (seed ${r.spearman.seed})`}. 1 means far stays far and near stays near.`],
+      ];
+      const tied = r.ties.original || r.ties.map;
+      $('[data-chk-result]').innerHTML = `<dl class="chk">${rows.map((x) => `<div><dt>${esc(x[0])}</dt><dd class="val">${esc(x[1])}</dd><dd class="hint">${esc(x[2])}</dd></div>`).join('')}</dl>
+        <p class="hint">${r.sampled ? `Checked ${r.evaluated} of ${r.n} points, a sample drawn with seed ${r.seed}; the \u00b1 is one standard error of the mean. The points that were not checked have no value in the new colour columns; "all of them" in the choice above checks every point.` : `Checked all ${r.n} points, so the numbers are exact.`}${tied ? ` For ${r.ties.original} of the points checked the ${k}th and the ${k + 1}th nearest in the original space were equally far, and for ${r.ties.map} on the map; the point earlier in the file counted as nearer.` : ''}</p>
+        <div class="bar"><span>Colour the map by</span><button type="button" class="btn" data-colorby="${names.overlap}">neighbour overlap</button><button type="button" class="btn" data-colorby="${names.trust}">trustworthiness</button><button type="button" class="btn" data-colorby="${names.continuity}">continuity</button></div>`;
+      note.textContent = `${given} The check above measured it over ${r.evaluated} of the ${r.n} points.`;
+    }
+    this.drawCompare();
+  }
+
+  drawCheckStatus() {
+    const $ = (q) => this.root.querySelector(q);
+    const st = $('[data-chk-status]');
+    if (!st || !this.base || !this.base.reference) return;
+    $('[data-chk-err]').textContent = this.checkError;
+    const running = !!this.run;
+    $('[data-crun]').hidden = running;
+    $('[data-cstop]').hidden = !running;
+    $('[data-ck]').disabled = running;
+    $('[data-cpoints]').disabled = running;
+    if (running) {
+      const { done, total } = this.run.runner.progress();
+      st.innerHTML = `<progress max="${total}" value="${done}"></progress> Checked ${done} of ${total} points`;
+      return;
+    }
+    let plan;
+    try { plan = checkPlan(this.base, { k: Number($('[data-ck]').value) || NEIGHBOURS, points: $('[data-cpoints]').value === 'all' ? 'all' : null }); } catch (e) { st.textContent = e.message; return; }
+    if (!plan.available) { st.textContent = plan.reason; $('[data-crun]').disabled = true; return; }
+    $('[data-crun]').disabled = false;
+    const eta = this._rate ? `, about ${Math.max(1, Math.round(plan.steps / this._rate / 1000))} s on this device` : '';
+    st.textContent = plan.all ? `Will check all ${plan.n} points${eta}.` : `Will check ${plan.points} of ${plan.n} points, a sample${eta}. The numbers then carry a standard error.`;
+  }
+
+  drawCompare() {
+    const el = this.root.querySelector('[data-compare]');
+    if (!el) return;
+    const c = this.compare;
+    if (!this.base.reference) { el.innerHTML = ''; return; }
+    if (!c) { el.innerHTML = '<p class="hint">Select one point to see its nearest points in the original space next to its nearest on the map. The map shows a line to each of the first, a ring round each of the second.</p>'; return; }
+    const f = (v) => esc(formatNumber(v));
+    const rowsA = c.original.map((o, p) => `<tr><td>${p + 1}</td><td>${esc(o.id)}</td><td>${f(o.reference)}</td><td>${f(o.map)}</td><td>${o.shared ? 'yes' : `no, number ${o.rank}`}</td></tr>`).join('');
+    const rowsB = c.map.map((o, p) => `<tr><td>${p + 1}</td><td>${esc(o.id)}</td><td>${f(o.map)}</td><td>${f(o.reference)}</td><td>${o.shared ? 'yes' : `no, number ${o.rank}`}</td></tr>`).join('');
+    el.innerHTML = `<h4>${esc(c.id)}: ${c.shared} of its ${c.k} nearest points in the original space are also among its ${c.k} nearest on the map</h4>
+      <div class="bar" style="align-items:flex-start">
+      <div><table><caption class="hint">Nearest in the original space</caption><thead><tr><th>#</th><th>id</th><th>original distance</th><th>map distance</th><th>also nearest on the map?</th></tr></thead><tbody>${rowsA}</tbody></table></div>
+      <div><table><caption class="hint">Nearest on the map</caption><thead><tr><th>#</th><th>id</th><th>map distance</th><th>original distance</th><th>also nearest in the original space?</th></tr></thead><tbody>${rowsB}</tbody></table></div></div>
+      ${c.ties.original || c.ties.map ? '<p class="hint">Some points were equally far at the edge of a list; the one earlier in the file counted as nearer.</p>' : ''}`;
   }
 
   drawLegend() {
@@ -654,7 +869,7 @@ class ChemspaceAtlas extends HTMLElement {
     let s = '';
     if (L.kind === 'number') {
       s = L.domain ? `<span>${esc(col.label)}${col.unit ? ` (${esc(col.unit)})` : ''}</span><span>${esc(num(L.domain[0]))}${L.clipped.low ? ` or less (${L.clipped.low} points)` : ''} <i class="grad" style="background:${L.gradient}"></i> ${esc(num(L.domain[1]))}${L.clipped.high ? ` or more (${L.clipped.high} points)` : ''}</span>` : '<span>this column has no values</span>';
-      if (L.missing.n) s += `<span><i style="background:${L.missing.color}"></i>${L.missing.label} (${L.missing.n})</span>`;
+      if (L.missing.n) s += `<span><i style="background:${L.missing.color}"></i>${Object.values(CHECK_COLUMNS).includes(this.colorBy) ? 'not checked' : L.missing.label} (${L.missing.n})</span>`;
     } else if (L.kind === 'category') {
       s = L.items.map((it) => `<span><i style="background:${it.color}"></i>${esc(it.label)} (${it.n})</span>`).join('');
       if (L.missing.n) s += `<span><i style="background:${L.missing.color}"></i>${L.missing.label} (${L.missing.n})</span>`;
@@ -700,7 +915,8 @@ class ChemspaceAtlas extends HTMLElement {
     };
     const rows = S.columns.map((c) => `<tr><th scope="row">${esc(c.label)}${c.unit ? ` (${esc(c.unit)})` : ''}</th><td>${cell(c, c.selection)}</td><td>${cell(c, c.all)}</td></tr>`).join('');
     const ids = Array.from(this.selected.subarray(0, IDS_SHOWN), (i) => a.ids[i]).join(', ');
-    el.innerHTML = `<p>${S.n} selected. Centre of the selection on the map: ${esc(formatNumber(S.centroid[0]))}, ${esc(formatNumber(S.centroid[1]))}.</p>
+    const one = this.compare ? ` ${this.compare.shared} of its ${this.compare.k} nearest points in the original space are also among its ${this.compare.k} nearest on the map (see "Check the map").` : '';
+    el.innerHTML = `<p>${S.n} selected. Centre of the selection on the map: ${esc(formatNumber(S.centroid[0]))}, ${esc(formatNumber(S.centroid[1]))}.${esc(one)}</p>
       ${S.columns.length ? `<table><thead><tr><th></th><th>selection</th><th>all points</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
       <details><summary>The ids${S.n > IDS_SHOWN ? ` (the first ${IDS_SHOWN} of ${S.n}; getState() has all of them)` : ''}</summary><div class="ids">${esc(ids)}</div></details>`;
   }
