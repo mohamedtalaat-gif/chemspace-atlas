@@ -5,7 +5,7 @@ import {
   mergeSelection, hop, fitView, toScreen, toMap, zoomAt, panView, parseCsv, atlasFromCsv, summarizeSelection,
 } from '../src/core.js';
 
-// Seeded, so a failure repeats. The seeds are fixed in the file; to explore, change them and run again.
+// I fixed the seeds in this file so that a failure repeats. To explore, change them and run again.
 function rng(seed) {
   let a = seed >>> 0;
   return () => {

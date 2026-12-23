@@ -5,7 +5,7 @@ A web component that draws a two-dimensional map of points on a canvas, 200,000 
 ```html
 <chemspace-atlas src="atlas.json" color="score"></chemspace-atlas>
 
-<script type="module" src="https://cdn.jsdelivr.net/gh/mohamedtalaat-gif/chemspace-atlas@1.1.0/src/chemspace-atlas.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/mohamedtalaat-gif/chemspace-atlas@1.1.1/src/chemspace-atlas.js"></script>
 ```
 
 The demo in `demo/` shows a synthetic map (see Data and credits). It must be served over HTTP, because modules and `fetch` do not work from `file://`:
@@ -159,7 +159,7 @@ el.addEventListener('chemspace-atlas-check', (e) => console.log(e.detail));   //
 
 `set()` checks every value before it changes anything: a column that is not in the file, a mark that does not exist, a filter with a minimum above its maximum, an id that is not on the map, a tool that is not one of the two, or a setting it does not know raises a `RangeError` and leaves the view as it was. A filter is written `{ numbers: { column: { min, max, missing } }, categories: { column: { values: [...], missing } } }`; `missing` is false when left out.
 
-`src/core.js` holds the calculation without any DOM, so it runs in Node (`npm install github:mohamedtalaat-gif/chemspace-atlas#1.1.0`):
+`src/core.js` holds the calculation without any DOM, so it runs in Node (`npm install github:mohamedtalaat-gif/chemspace-atlas#1.1.1`):
 
 ```js
 import { validateAtlas, buildAtlas, buildGrid, nearestK, applyFilters, selectPolygon, withColumns } from 'chemspace-atlas/core';

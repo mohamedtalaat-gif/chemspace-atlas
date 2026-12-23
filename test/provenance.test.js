@@ -12,8 +12,8 @@ const base = () => ({
   marks: { m: { label: 'M', ids: ['a', 'c'] } },
 });
 
-// Pinned on 11 December 2026. The rules hash changes when a definition or a limit changes; change it here in the same commit,
-// on purpose. The input hash of the demo changes when the demo data or the way a document is cleaned changes.
+// I pinned these on 11 December 2026. The rules hash changes when a definition or a limit changes, and I change it here in the
+// same commit, on purpose. The input hash of the demo changes when the demo data or the way a document is cleaned changes.
 const PIN = { rules: '3fa6464d8e164687b70877a943d99cc1eb062e622ebc11acbbfecb6d05d275a8', demo: 'b357aa564e5498b649c93234e9c020df18e8ff60fe85b4636753e8c9434cdad8' };
 
 test('the hash function agrees with node:crypto on texts of every length near a block boundary, and with the published vectors', () => {

@@ -10,7 +10,7 @@
 import { sha256 } from './sha256.js';
 import { buildReference } from './reference.js';
 
-export const VERSION = '1.1.0'; // the same as package.json; a test keeps the two equal
+export const VERSION = '1.1.1'; // the same as package.json; a test keeps the two equal
 
 // What a file may hold. Larger files are refused, not cut.
 export const LIMITS = Object.freeze({
@@ -672,7 +672,7 @@ function canonical(x) {
 
 /**
  * The record of what is shown: a SHA-256 of the validated document as canonical JSON, the counts, and a SHA-256 of the rules
- * the page follows. Deterministic on purpose (no date, no machine). Throws a RangeError with the first problem when the
+ * the page follows. I left out the date and the machine on purpose. Throws a RangeError with the first problem when the
  * document is not valid.
  */
 export function provenance(doc) {

@@ -7,9 +7,9 @@ import { LIMITS, validateAtlas, buildAtlas, buildGrid, nearestK, applyFilters, c
 import { drawBase, drawOverlay } from '../src/draw.js';
 import { CHECK, checkPlan, checkFidelity, comparePoint } from '../src/fidelity.js';
 
-// Budgets. Each is the value measured on 11 December 2026 plus a margin; a feature that needs more raises the number here
-// in the same change, so growth is a decision and not an accident. The timings are medians on an Apple laptop with Node 24.
-// source shipped to the page: 145,444 bytes, 43,897 gzipped; demo data 1,790,251 bytes, 516,142 gzipped
+// Budgets. I measured each value on 11 December 2026 and added a margin. When a feature needs more, I raise the number here
+// in the same change, so growth is something I decide and not an accident. The timings are medians on an Apple laptop with Node 24.
+// source shipped to the page: 145,437 bytes, 43,889 gzipped; demo data 1,790,251 bytes, 516,142 gzipped
 // a document at the limits (200,000 points, three columns, two marked sets): check + compile 60 ms, grid 1 ms, a filter 2 ms, three colour
 // specs 28 ms, 100 nearest-10 queries 22 ms, a lasso with its summary 4 ms, one redraw of base and overlay 7 ms, the record 410 ms
 // an original space at the limits (200,000 points of 25 numbers, or 49 bits each): check + compile 130 ms, 20 points checked 300 ms to 400 ms,
